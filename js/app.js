@@ -153,6 +153,7 @@ function fillScope(sel, withAll){
 }
 fillScope($("practiceScope"), true);
 $("practiceStart").addEventListener("click",()=>{
+  blurActive(); // gỡ focus khỏi ô chọn/tích chọn để phím A-D ăn ngay
   const scope=+$("practiceScope").value, n=+$("practiceCount").value;
   const pool = scope===0?QBANK:byChapter(scope);
   const list = pickRandom(pool,n).map(q=>({q, order: $("practiceShuffle").checked?shuffle([0,1,2,3]):[0,1,2,3], ans:null}));
@@ -224,6 +225,7 @@ function finishPractice(){
 let E=null, timerH=null;
 const EXAM_MIN={15:20,30:40,40:60,50:60};
 $("examStart").addEventListener("click",()=>{
+  blurActive(); // gỡ focus khỏi ô chọn/tích chọn để phím A-D ăn ngay
   const n=+$("examCount").value;
   const list=pickRandom(QBANK,n).map(q=>({q,order:$("examShuffle").checked?shuffle([0,1,2,3]):[0,1,2,3],ans:null}));
   E={list,left:EXAM_MIN[n]*60,n,cur:0};
@@ -424,9 +426,20 @@ doSearch();
 
 /* ---------- KEYBOARD SHORTCUTS ---------- */
 const VIEW_ORDER=["home","practice","exam","endless","review","search"];
+function blurActive(){ const a=document.activeElement; if(a&&a.blur&&a!==document.body) a.blur(); }
 function typingNow(){
   const a=document.activeElement;
-  return a && (a.tagName==="INPUT"||a.tagName==="TEXTAREA"||a.tagName==="SELECT"||a.isContentEditable);
+  if(!a||a===document.body) return false;
+  // focus kẹt trên phần tử đã bị ẩn (ví dụ màn hình setup cũ sau khi bấm Bắt đầu) -> không tính là đang gõ
+  if(a.closest&&a.closest(".hidden")) return false;
+  if(a.isContentEditable||a.tagName==="TEXTAREA") return true;
+  if(a.tagName==="SELECT") return true;
+  if(a.tagName==="INPUT"){
+    // chỉ tắt phím tắt khi đang gõ ô chữ thật; ô tích chọn/nút bấm vẫn cho dùng phím
+    const t=(a.type||"text").toLowerCase();
+    return ["text","search","password","email","number","tel","url","date","time","datetime-local","month","week"].indexOf(t)>=0;
+  }
+  return false;
 }
 function activeView(){ const v=document.querySelector(".view.active"); return v?v.id.replace("view-",""):"home"; }
 function openHelp(){ $("helpModal").classList.remove("hidden"); }
@@ -460,6 +473,24 @@ function answerPos(card,pos){
   return false;
 }
 function starCard(card){ const b=card?card.querySelector("[data-mark]"):null; if(b){b.click();return true;} return false; }
+function hintNoCard(q){
+  const v=activeView();
+  if(v==="practice"){
+    if(!$("practiceResult").classList.contains("hidden")) toast("Bấm “↻ Luyện đề mới” để làm lượt tiếp nhé!");
+    else if(!P||$("practiceBox").classList.contains("hidden")) toast("Bấm “Bắt đầu luyện tập” trước, rồi dùng A–D để trả lời nhé!");
+    else toast("Câu này trả lời rồi — bấm → để sang câu tiếp!");
+  }
+  else if(v==="endless") toast("Bấm Enter để sang câu tiếp theo!");
+  else if(v==="review"){
+    if(document.querySelector("#reviewList [data-rq]")) toast("Xong hết rồi, tuyệt vời! 🎉");
+    else toast("Không còn câu nào để ôn 🎉");
+  }
+  else if(v==="exam"){
+    if(!$("examResult").classList.contains("hidden")) toast("Bấm “↻ Thi đề mới” để thi đề khác nhé!");
+    else if(!E||$("examBox").classList.contains("hidden")) toast("Bấm “Bắt đầu làm bài” trước, rồi dùng A–D để trả lời nhé!");
+  }
+  // trang chủ / tra cứu: im lặng (chỉ dùng số 1-6 để chuyển tab)
+}
 
 document.addEventListener("keydown",e=>{
   const modalOpen=!$("helpModal").classList.contains("hidden");
@@ -509,6 +540,8 @@ document.addEventListener("keydown",e=>{
     }
     // không có câu nào để trả lời: 1-6 chuyển tab
     if(k>="1"&&k<="6"){ navTo(VIEW_ORDER[+k-1]); return; }
+    // bấm A-D mà chưa có câu để trả lời -> gợi ý theo ngữ cảnh
+    hintNoCard(q);
     return;
   }
   if(k==="5"||k==="6"){ if(!actionable){ navTo(VIEW_ORDER[+k-1]); return; } }
@@ -518,6 +551,8 @@ document.addEventListener("keydown",e=>{
 
   // → / Enter: tiếp | ←: lùi
   if(k==="ArrowRight"||k==="Enter"){
+    // nếu focus đang ở nút bấm, để trình duyệt tự kích hoạt nút đó (tránh nhảy 2 câu)
+    if(k==="Enter"&&document.activeElement&&document.activeElement.tagName==="BUTTON") return;
     if(q.type==="practice"){ e.preventDefault(); $("practiceNext").click(); }
     else if(q.type==="endless"){ const nx=$("endNext"); if(nx&&!nx.classList.contains("hidden")){e.preventDefault();nx.click();} }
     else if(q.type==="exam"){ e.preventDefault(); examGoto(E.cur+1); }
